@@ -3,7 +3,7 @@ package utils;
 /**
  * Thread-safe identifier sequence generator for domain entities.
  * Generates enterprise IDs like STU-1001, CMP-1001, DRV-1001, etc.
- * Demonstrates static members and synchronization.
+ * Automatically advances counters when records are loaded from MySQL or CSV.
  */
 public final class IdGenerator {
 
@@ -45,5 +45,23 @@ public final class IdGenerator {
 
     public static synchronized String generateResultId() {
         return "OFFER-" + (++resultCounter);
+    }
+
+    public static synchronized void syncFromExistingId(String id) {
+        if (id == null) return;
+        int dash = id.lastIndexOf('-');
+        if (dash < 0 || dash == id.length() - 1) return;
+        try {
+            int num = Integer.parseInt(id.substring(dash + 1));
+            if (id.startsWith("STU-") && num > studentCounter) studentCounter = num;
+            else if (id.startsWith("ADM-") && num > adminCounter) adminCounter = num;
+            else if (id.startsWith("CMP-") && num > companyCounter) companyCounter = num;
+            else if (id.startsWith("DRV-") && num > driveCounter) driveCounter = num;
+            else if (id.startsWith("APP-") && num > applicationCounter) applicationCounter = num;
+            else if (id.startsWith("INT-") && num > interviewCounter) interviewCounter = num;
+            else if (id.startsWith("OFFER-") && num > resultCounter) resultCounter = num;
+        } catch (NumberFormatException ignored) {
+            // Non-numeric suffix; skip sync
+        }
     }
 }
