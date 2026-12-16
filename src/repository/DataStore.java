@@ -1,6 +1,5 @@
 package repository;
 
-import database.DBConnectionManager;
 import exceptions.InvalidAcademicDataException;
 import model.*;
 import utils.ValidationUtil;
@@ -11,8 +10,7 @@ import java.util.Set;
 
 /**
  * Central runtime DataStore coordinator.
- * Connects in-memory repositories with MySQL JDBC persistence when available,
- * and gracefully seeds demonstration data when running cleanly or offline.
+ * Maintains system repositories and pre-seeds high-quality demonstration records
  */
 public class DataStore {
 
@@ -20,82 +18,19 @@ public class DataStore {
     private final DriveRepository driveRepository;
     private final ApplicationRepository applicationRepository;
     private Admin defaultAdmin;
-    private boolean databaseConnected;
 
     public DataStore() {
         this.studentRepository = new StudentRepository();
         this.driveRepository = new DriveRepository();
         this.applicationRepository = new ApplicationRepository();
-        this.databaseConnected = false;
     }
 
     /**
-     * Initializes MySQL schema & synchronization if reachable, otherwise falls back
-     * seamlessly to in-memory demonstration seeding.
+     * Seeds initial sample data for demonstration.
+     * All sample records are explicitly flagged with isSampleRecord = true.
      */
     public void seedDemonstrationData() {
-        initDefaultAdmin();
-
-        if (DBConnectionManager.isDatabaseAvailable() && DBConnectionManager.initializeSchema()) {
-            enableDatabaseSync(true);
-            int existingStudents = studentRepository.countInDatabase();
-            int existingCompanies = driveRepository.countCompaniesInDatabase();
-            if (existingStudents > 0 || existingCompanies > 0) {
-                syncFromDatabase();
-                System.out.printf("Connected to MySQL (candidex_db). Loaded %d students and %d companies.%n",
-                        studentRepository.findAll().size(), driveRepository.findAllCompanies().size());
-                return;
-            }
-            System.out.println("Connected to MySQL (candidex_db). Database is empty; seeding initial sample records...");
-            insertSampleRecords();
-        } else {
-            enableDatabaseSync(false);
-            System.out.println("MySQL server unreachable in current environment — running in-memory mode.");
-            insertSampleRecords();
-        }
-    }
-
-    public void enableDatabaseSync(boolean enabled) {
-        this.databaseConnected = enabled;
-        this.studentRepository.setDbSyncEnabled(enabled);
-        this.driveRepository.setDbSyncEnabled(enabled);
-        this.applicationRepository.setDbSyncEnabled(enabled);
-    }
-
-    public void syncFromDatabase() {
-        studentRepository.loadFromDatabase();
-        driveRepository.loadFromDatabase();
-        applicationRepository.loadFromDatabase();
-    }
-
-    public void pushInMemoryToDatabase() {
-        if (!DBConnectionManager.isDatabaseAvailable() || !DBConnectionManager.initializeSchema()) {
-            System.out.println("  [!] Cannot sync to MySQL: database server is unreachable.");
-            return;
-        }
-        enableDatabaseSync(true);
-        for (Student s : studentRepository.findAll()) {
-            studentRepository.upsertStudentInDb(s);
-        }
-        for (Company c : driveRepository.findAllCompanies()) {
-            driveRepository.upsertCompanyInDb(c);
-        }
-        for (PlacementDrive d : driveRepository.findAllDrives()) {
-            driveRepository.upsertDriveInDb(d);
-        }
-        for (Application a : applicationRepository.findAll()) {
-            applicationRepository.upsertApplicationInDb(a);
-        }
-        for (Interview i : applicationRepository.findAllInterviews()) {
-            applicationRepository.saveInterview(i);
-        }
-        for (PlacementResult r : applicationRepository.findAllResults()) {
-            applicationRepository.saveResult(r);
-        }
-        System.out.println("  ✔ All in-memory records synchronized to MySQL (candidex_db).");
-    }
-
-    private void initDefaultAdmin() {
+        // 1. Seed Default Placement Cell Administrator
         this.defaultAdmin = new Admin(
                 "ADM-1000",
                 "Prof. Arvind Swaminathan",
@@ -107,11 +42,9 @@ public class DataStore {
                 "Placement Cell",
                 true
         );
-    }
 
-    private void insertSampleRecords() {
         try {
-            // Seed Sample Students with diverse profiles (CSE, ECE, MECH)
+            // 2. Seed Sample Students with diverse profiles (CSE, ECE, MECH)
             AcademicRecord rec1 = new AcademicRecord(9.20, 94.5, 92.0, 0, 0, 2026);
             Student stu1 = new Student("STU-1000", "Rahul Sharma", "rahul.sharma@campus.edu", "pass123", "9123456780", "22CS101", "CSE", rec1, true);
             stu1.addSkills("Java", "Data Structures", "Spring Boot", "MySQL", "AWS");
@@ -127,7 +60,7 @@ public class DataStore {
             stu3.addSkills("AutoCAD", "SolidWorks", "Python Basics");
             studentRepository.save(stu3);
 
-            // Seed Sample Recruiting Companies
+            // 3. Seed Sample Recruiting Companies
             Company comp1 = new Company("CMP-1000", "Google India", "careers@google.com", "comp123", "9899001122",
                     "Software & Internet", "https://careers.google.com", "Priya Nair", true);
             driveRepository.saveCompany(comp1);
@@ -140,7 +73,7 @@ public class DataStore {
                     "IT Services & Consulting", "https://www.tcs.com/careers", "Vikram Sen", true);
             driveRepository.saveCompany(comp3);
 
-            // Seed Placement Drives with realistic eligibility criteria
+            // 4. Seed Placement Drives with realistic eligibility criteria
             Set<String> techBranches = new HashSet<>(Arrays.asList("CSE", "IT", "ECE"));
             EligibilityCriteria googleCriteria = new EligibilityCriteria(8.50, 85.0, 80.0, 0, techBranches, 2026);
             PlacementDrive drive1 = new PlacementDrive("DRV-1000", comp1.getUserId(), comp1.getCompanyName(),
@@ -161,7 +94,7 @@ public class DataStore {
                     7.5, "Pan India", tcsCriteria, ValidationUtil.getRelativeDeadlineDays(30), true);
             driveRepository.saveDrive(drive3);
 
-            // Seed a sample application from Rahul to Google
+            // 5. Seed a sample application from Rahul to Google
             Application app1 = new Application("APP-1000", stu1.getUserId(), stu1.getRollNumber(), stu1.getFullName(),
                     drive1.getDriveId(), drive1.getCompanyName(), drive1.getJobRole(), ValidationUtil.getCurrentDateTimeFormatted(), true);
             applicationRepository.save(app1);
@@ -169,10 +102,6 @@ public class DataStore {
         } catch (InvalidAcademicDataException e) {
             System.err.println("Error initializing sample data: " + e.getMessage());
         }
-    }
-
-    public boolean isDatabaseConnected() {
-        return databaseConnected;
     }
 
     public StudentRepository getStudentRepository() {

@@ -3,6 +3,13 @@ package utils;
 import model.Student;
 
 import java.util.Comparator;
+
+/**
+ * Comparator to rank candidates by a holistic placement score:
+ * Score = (CGPA * 10) + (SkillCount * 2) - (ActiveBacklogs * 5).
+ * Higher score gets top priority.
+ * Demonstrates advanced multi-attribute custom comparator logic.
+ */
 public class StudentPlacementScoreComparator implements Comparator<Student> {
 
     @Override
