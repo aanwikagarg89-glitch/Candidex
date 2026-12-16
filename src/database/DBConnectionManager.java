@@ -6,6 +6,14 @@ import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+
+/**
+ * Demonstrates JDBC connectivity strictly within the syllabus boundary.
+ * Consolidates database configuration, URL formation, driver loading,
+ * DriverManager, Connection establishment, and educational architecture guide.
+ *
+ * NOTE: As per syllabus requirements, NO CRUD operations, PreparedStatement,
+ * ResultSet, or Statement operations are included.
 import java.sql.Statement;
 import java.util.Properties;
 
@@ -28,51 +36,20 @@ public class DBConnectionManager {
     }
 
     /**
-     * Loads database URL, username, and password from db.properties using FileInputStream.
-     * Avoids hardcoding credentials in source code.
+     * Displays database URL structure and driver category metadata.
      */
-    public static synchronized void loadConfiguration() {
-        if (configLoaded) {
-            return;
-        }
-        Properties props = new Properties();
-        try (FileInputStream fis = new FileInputStream(PROPERTIES_FILE)) {
-            props.load(fis);
-            String rawUrl = cleanProp(props.getProperty("db.url"));
-            if (!rawUrl.isEmpty() && !rawUrl.contains("?")) {
-                rawUrl += "?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC";
-            }
-            dbUrl = rawUrl;
-            dbUser = cleanProp(props.getProperty("db.username"));
-            dbPassword = cleanProp(props.getProperty("db.password"));
-            configLoaded = true;
-        } catch (IOException e) {
-            System.err.println("  [!] Warning: Could not read " + PROPERTIES_FILE + " (" + e.getMessage() + ").");
-            dbUrl = "";
-            dbUser = "";
-            dbPassword = "";
-        }
-    }
-
-    private static String cleanProp(String val) {
-        if (val == null) {
-            return "";
-        }
-        String trimmed = val.trim();
-        if (trimmed.length() >= 2 && trimmed.startsWith("\"") && trimmed.endsWith("\"")) {
-            return trimmed.substring(1, trimmed.length() - 1);
-        }
-        return trimmed;
-    }
-
-    public static String getDbUrl() {
-        loadConfiguration();
-        return dbUrl;
-    }
-
-    public static String getDbUser() {
-        loadConfiguration();
-        return dbUser;
+    public static void displayMetadata() {
+        System.out.println("================================================================");
+        System.out.println("              JDBC ARCHITECTURE & URL METADATA                  ");
+        System.out.println("================================================================");
+        System.out.printf("JDBC Driver Class : %s%n", DB_DRIVER);
+        System.out.printf("Driver Category   : Type 4 (Direct-to-Database Native-Protocol Thin Driver)%n");
+        System.out.printf("Database Engine   : MySQL Relational Database Management System (RDBMS)%n");
+        System.out.printf("Host & Port       : %s:%d%n", DB_HOST, DB_PORT);
+        System.out.printf("Database Name     : %s%n", DB_NAME);
+        System.out.printf("Constructed URL   : %s%n", DB_URL);
+        System.out.printf("Default Username  : %s%n", DB_USER);
+        System.out.println("================================================================");
     }
 
     /**
