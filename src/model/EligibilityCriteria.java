@@ -26,6 +26,9 @@ public class EligibilityCriteria {
         this.allowedBranches = new LinkedHashSet<>();
         if (allowedBranches != null) {
             for (String b : allowedBranches) {
+
+
+
                 if (b != null && !b.trim().isEmpty()) {
                     this.allowedBranches.add(b.trim().toUpperCase());
                 }

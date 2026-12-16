@@ -16,7 +16,7 @@ public class Main {
         System.out.println("================================================================");
         System.out.println("Initializing runtime in-memory data store...");
 
-        // 1. Initialize runtime data store and seed viva demonstration data
+        // 1. Initialize runtime data store 
         DataStore dataStore = new DataStore();
         dataStore.seedDemonstrationData();
 
