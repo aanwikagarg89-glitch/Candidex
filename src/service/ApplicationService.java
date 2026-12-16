@@ -87,7 +87,15 @@ public class ApplicationService {
     }
 
     public List<Application> getAllApplications() {
-        return applicationRepository.findAll();
+        return applicationRepository.isDbSyncEnabled()
+                ? applicationRepository.findAllFromDatabase()
+                : applicationRepository.findAll();
+    }
+
+    public List<Application> getApplicationHistoryForStudent(String studentId) {
+        return applicationRepository.isDbSyncEnabled()
+                ? applicationRepository.findApplicationsByStudentFromDatabase(studentId)
+                : applicationRepository.findByStudentId(studentId);
     }
 
     public Application getApplication(String applicationId) throws CandidexException {
@@ -151,6 +159,10 @@ public class ApplicationService {
             studentRepository.save(student);
         }
 
+        String companyId = driveRepository.findDriveById(application.getDriveId())
+                .map(PlacementDrive::getCompanyId)
+                .orElse("CMP-N/A");
+
         String resultId = IdGenerator.generateResultId();
         String offerLetterRef = "OFFER-CANDIDEX-" + System.currentTimeMillis() % 100000;
         PlacementResult result = new PlacementResult(
@@ -158,7 +170,7 @@ public class ApplicationService {
                 application.getStudentId(),
                 application.getStudentRollNumber(),
                 application.getStudentName(),
-                "CMP-N/A",
+                companyId,
                 application.getCompanyName(),
                 application.getDriveId(),
                 application.getJobRole(),

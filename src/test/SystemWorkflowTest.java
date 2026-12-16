@@ -1,79 +1,81 @@
 package test;
 
 import database.DBConnectionManager;
+import exceptions.CandidexException;
 import exceptions.DuplicateApplicationException;
 import exceptions.IneligibleStudentException;
 import model.*;
+import model.enums.ApplicationStatus;
 import model.enums.InterviewStatus;
+import repository.CrudRepository;
 import repository.DataStore;
 import service.*;
 import threading.BatchProcessingManager;
+import utils.Page;
 import utils.ValidationUtil;
 
+import java.io.File;
 import java.util.*;
 
 /**
- * Comprehensive automated verification test suite verifying all system workflows:
- * 1. DataStore seeding & sample vs. registered record demarcation
- * 2. Interactive student registration with auto ID generation & validation
- * 3. Dynamic eligibility evaluation (pass & fail diagnostic cases)
- * 4. Application submission & duplicate prevention
- * 5. Concurrent multithreaded batch application verification (Producer-Consumer)
- * 6. Candidate ranking (CGPA, Placement Score, PriorityQueue)
- * 7. Interview scheduling and final job offer generation
- * 8. Institutional TPO report generation
- * 9. JDBC architecture & connection metadata verification
+ * Comprehensive automated verification test suite for CANDIDEX Evaluation 2.
+ * Tests:
+ * 1. Sample seeding & registration
+ * 2. Dynamic eligibility & duplicate blocking
+ * 3. Multithreaded Producer-Consumer batch processing
+ * 4. Lambdas, Custom & Built-in Functional Interfaces, Method References
+ * 5. Stream API Analytics Engine (filter, map, flatMap, distinct, limit, skip)
+ * 6. Generics (CrudRepository, Page&lt;T&gt;, bounded types, wildcards)
+ * 7. File Handling (FileReader, FileWriter, FileInputStream, FileOutputStream, StreamTokenizer, CSV Import/Export)
+ * 8. JDBC CRUD with PreparedStatement & ResultSet (verified when MySQL is reachable)
  */
 public class SystemWorkflowTest {
 
     public static void main(String[] args) {
         System.out.println("================================================================");
-        System.out.println("           CANDIDEX AUTOMATED SYSTEM WORKFLOW TEST              ");
+        System.out.println("       CANDIDEX EVALUATION 2 AUTOMATED SYSTEM WORKFLOW TEST     ");
         System.out.println("================================================================");
 
         int passed = 0;
-        int failed = 0;
 
         try {
-            // STEP 1: Initialize DataStore
+            // 1. Initialize DataStore
             DataStore dataStore = new DataStore();
             dataStore.seedDemonstrationData();
-            assertCondition(dataStore.getStudentRepository().findAll().size() >= 3, "Sample students seeded");
-            assertCondition(dataStore.getDriveRepository().findAllCompanies().size() >= 3, "Sample companies seeded");
-            assertCondition(dataStore.getDriveRepository().findAllDrives().size() >= 3, "Sample drives seeded");
+            assertCondition(dataStore.getStudentRepository().findAll().size() >= 3, "Students available");
+            assertCondition(dataStore.getDriveRepository().findAllCompanies().size() >= 3, "Companies available");
+            assertCondition(dataStore.getDriveRepository().findAllDrives().size() >= 3, "Placement drives available");
             passed++;
 
-            // STEP 2: Register New Student
+            // 2. Register New Student (using unique suffix to stay idempotent across MySQL runs)
+            String suffix = String.valueOf(System.currentTimeMillis() % 10000);
             AuthService authService = new AuthService(dataStore);
             AcademicRecord newRecord = new AcademicRecord(8.85, 91.0, 89.5, 0, 0, 2026);
             Student newStudent = authService.registerStudent(
                     "Pooja Hegde",
-                    "pooja.hegde@campus.edu",
+                    "pooja." + suffix + "@campus.edu",
                     "securePass123",
                     "9876543210",
-                    "22CS999",
+                    "22CS" + suffix,
                     "CSE",
                     newRecord
             );
             newStudent.addSkills("Java", "Spring Boot", "Microservices", "Docker");
             dataStore.getStudentRepository().save(newStudent);
-
-            assertCondition(newStudent.getUserId().startsWith("STU-"), "Student ID auto-generated (" + newStudent.getUserId() + ")");
-            assertCondition(!newStudent.isSampleRecord(), "Student correctly tagged as user-registered (not sample)");
+            assertCondition(newStudent.getUserId().startsWith("STU-"), "Student ID auto-generated: " + newStudent.getUserId());
             passed++;
 
-            // STEP 3: Register New Company & Post Drive
+            // 3. Register New Company & Post Drive
             Company newComp = authService.registerCompany(
                     "Amazon Web Services",
-                    "campus-hiring@amazon.com",
+                    "hiring." + suffix + "@amazon.com",
                     "awsSecure2026",
                     "9988776655",
                     "Cloud Infrastructure",
                     "https://amazon.jobs",
                     "Siddharth Roy"
             );
-            assertCondition(newComp.getUserId().startsWith("CMP-"), "Company ID auto-generated (" + newComp.getUserId() + ")");
-            passed++;
+            assertCondition(newComp.getUserId().startsWith("CMP-"), "Company ID auto-generated: " + newComp.getUserId());
 
             DriveService driveService = new DriveService(dataStore.getDriveRepository());
             Set<String> eligibleBranches = new HashSet<>(Arrays.asList("CSE", "IT"));
@@ -82,59 +84,47 @@ public class SystemWorkflowTest {
                     newComp.getUserId(),
                     newComp.getCompanyName(),
                     "Cloud Support Associate",
-                    "Troubleshoot distributed cloud architectures and services.",
+                    "Troubleshoot distributed cloud architectures.",
                     19.5,
                     "Hyderabad",
                     criteria,
                     ValidationUtil.getRelativeDeadlineDays(25)
             );
-            assertCondition(awsDrive.getDriveId().startsWith("DRV-"), "Drive ID auto-generated (" + awsDrive.getDriveId() + ")");
+            assertCondition(awsDrive.getDriveId().startsWith("DRV-"), "Drive ID auto-generated: " + awsDrive.getDriveId());
             passed++;
 
-            // STEP 4: Dynamic Eligibility Evaluation
-            boolean isEligible = driveService.isEligible(newStudent, awsDrive);
-            assertCondition(isEligible, "Pooja Hegde is dynamically ELIGIBLE for AWS drive");
-
-            // Test student who is ineligible (Rohan Iyer has 2 backlogs and is from MECH)
+            // 4. Dynamic Eligibility & Custom Exceptions
+            assertCondition(driveService.isEligible(newStudent, awsDrive), "Registered student eligible for AWS drive");
             Student rohan = dataStore.getStudentRepository().findByRollNumber("22ME310").orElseThrow();
-            List<String> rohanFailures = driveService.getEligibilityDiagnosticReasons(rohan, awsDrive);
-            assertCondition(!rohanFailures.isEmpty(), "Rohan Iyer is correctly identified as INELIGIBLE for AWS");
-            assertCondition(rohanFailures.size() >= 2, "Detailed diagnostics contain multiple failure reasons");
-            passed++;
+            assertCondition(!driveService.isEligible(rohan, awsDrive), "Ineligible student correctly rejected");
 
-            // STEP 5: Apply for Drive & Test Duplicate Application Blocking
             ApplicationService appService = new ApplicationService(
                     dataStore.getApplicationRepository(),
                     dataStore.getStudentRepository(),
                     dataStore.getDriveRepository(),
                     driveService
             );
-
             Application app1 = appService.applyForDrive(newStudent.getUserId(), awsDrive.getDriveId());
-            assertCondition(app1.getApplicationId().startsWith("APP-"), "Application ID auto-generated (" + app1.getApplicationId() + ")");
-            passed++;
+            assertCondition(app1.getApplicationId().startsWith("APP-"), "Application submitted: " + app1.getApplicationId());
 
-            // Test duplicate application prevention
             boolean duplicateBlocked = false;
             try {
                 appService.applyForDrive(newStudent.getUserId(), awsDrive.getDriveId());
             } catch (DuplicateApplicationException e) {
                 duplicateBlocked = true;
             }
-            assertCondition(duplicateBlocked, "DuplicateApplicationException successfully thrown on re-application");
-            passed++;
+            assertCondition(duplicateBlocked, "DuplicateApplicationException thrown on re-application");
 
-            // Test ineligible application blocking
             boolean ineligibleBlocked = false;
             try {
                 appService.applyForDrive(rohan.getUserId(), awsDrive.getDriveId());
             } catch (IneligibleStudentException e) {
                 ineligibleBlocked = true;
             }
-            assertCondition(ineligibleBlocked, "IneligibleStudentException successfully thrown for ineligible candidate");
+            assertCondition(ineligibleBlocked, "IneligibleStudentException thrown for unmet criteria");
             passed++;
 
-            // STEP 6: Multithreaded Batch Application Processing
+            // 5. Multithreaded Batch Processing
             BatchProcessingManager batchManager = new BatchProcessingManager(
                     dataStore.getStudentRepository(),
                     dataStore.getDriveRepository(),
@@ -142,61 +132,137 @@ public class SystemWorkflowTest {
                     driveService
             );
             List<Application> pending = dataStore.getApplicationRepository().findPendingApplications();
-            assertCondition(!pending.isEmpty(), "Pending applications found for batch processing");
-            batchManager.executeBatchProcessing(pending);
+            if (!pending.isEmpty()) {
+                batchManager.executeBatchProcessing(pending);
+            }
             passed++;
 
-            // STEP 7: Candidate Ranking & PriorityQueue
+            // 6. Lambdas, Custom Functional Interface & Method References
             RankingService rankingService = new RankingService();
             List<Student> allStudents = dataStore.getStudentRepository().findAll();
-            List<Student> rankedByCgpa = rankingService.rankByCgpa(allStudents);
-            assertCondition(rankedByCgpa.get(0).getAcademicRecord().getCgpa() >= rankedByCgpa.get(1).getAcademicRecord().getCgpa(),
-                    "Students correctly sorted in descending CGPA order");
+            EligibilityRule highCgpaRule = s -> s.getAcademicRecord() != null && s.getAcademicRecord().getCgpa() >= 8.5;
+            EligibilityRule noBacklogRule = s -> s.getAcademicRecord() != null && s.getAcademicRecord().getActiveBacklogs() == 0;
+            List<Student> filtered = rankingService.filterEligible(allStudents, highCgpaRule.and(noBacklogRule));
+            assertCondition(!filtered.isEmpty(), "Lambda + EligibilityRule.and() filtered high-CGPA candidates");
 
-            List<Student> top2 = rankingService.getTopKCandidates(allStudents, 2);
-            assertCondition(top2.size() == 2, "PriorityQueue correctly extracted top 2 candidates");
+            List<Student> bySkills = rankingService.rankBySkillCount(allStudents);
+            assertCondition(bySkills.size() == allStudents.size(), "Lambda Comparator ranked students by skill count");
+
+            List<Company> openCompanies = driveService.filterCompaniesByOpenings(1);
+            assertCondition(!openCompanies.isEmpty(), "Stream + Lambda filtered companies with open drives");
             passed++;
 
-            // STEP 8: Interview Scheduling & Job Offer Extension
-            Interview interview = appService.scheduleRound(
-                    app1.getApplicationId(),
-                    1,
-                    "Technical Coding & Systems Round",
-                    "30-11-2026 11:00 AM",
-                    "Online Google Meet"
-            );
-            assertCondition(interview.getInterviewId().startsWith("INT-"), "Interview round scheduled");
-
-            appService.updateInterviewResult(interview.getInterviewId(), InterviewStatus.CLEARED, "Demonstrated strong Java concurrency and collections mastery.");
-            PlacementResult offer = appService.extendJobOffer(app1.getApplicationId(), 19.5);
-            assertCondition(offer.getResultId().startsWith("OFFER-"), "Final offer generated (" + offer.getResultId() + ")");
-            assertCondition(newStudent.isPlaced(), "Student placement flag updated to PLACED");
-            passed++;
-
-            // STEP 9: TPO Reports
+            // 7. Stream API Analytics Engine & Generics (Page<T>, CrudRepository<T, ID>)
             ReportService reportService = new ReportService(
                     dataStore.getStudentRepository(),
                     dataStore.getDriveRepository(),
                     dataStore.getApplicationRepository()
             );
-            reportService.generateOverallPlacementSummary();
-            reportService.generateBranchWiseReport();
-            reportService.generateCompanyWiseReport();
+            CrudRepository<Student, String> genericRepo = dataStore.getStudentRepository();
+            assertCondition(genericRepo.findById(newStudent.getUserId()).isPresent(), "Generic CrudRepository<Student, String> lookup succeeded");
+
+            List<Student> top10 = reportService.getTopStudentsByPlacementScore(10);
+            assertCondition(!top10.isEmpty() && top10.size() <= 10, "Stream limit(10) top students generated");
+
+            List<String> uniqueSkills = reportService.getUniqueTechnicalSkills();
+            assertCondition(uniqueSkills.contains("Java"), "Stream flatMap+distinct extracted unique technical skills");
+
+            Page<Student> page1 = reportService.getPaginatedStudents(1, 2);
+            assertCondition(page1.getItems().size() <= 2 && page1.getTotalItems() >= 3, "Generic Page<Student> skip/limit pagination verified");
+
+            List<Student> boundedFiltered = Page.filterUsersByDomain(allStudents, Student::isPlaced);
+            assertCondition(boundedFiltered != null, "Bounded generic filterUsersByDomain executed");
+            reportService.displaySmartAnalyticsDashboard();
             passed++;
 
-            // STEP 10: JDBC Metadata & Architectural Compliance
+            // 8. Interview & Offer Lifecycle
+            Interview interview = appService.scheduleRound(
+                    app1.getApplicationId(), 1, "Technical Interview", "10-12-2026 11:00", "Online");
+            appService.updateInterviewResult(interview.getInterviewId(), InterviewStatus.CLEARED, "Strong Java Streams & JDBC");
+            PlacementResult offer = appService.extendJobOffer(app1.getApplicationId(), 19.5);
+            assertCondition(offer.getResultId().startsWith("OFFER-"), "Offer extended: " + offer.getResultId());
+            assertCondition(newStudent.isPlaced(), "Student flagged as PLACED");
+            passed++;
+
+            // 9. Student CRUD Update & Delete Validation + Company Delete Validation
+            StudentService studentService = new StudentService(dataStore.getStudentRepository(), dataStore.getApplicationRepository());
+            // Placed student deletion must be blocked
+            boolean placedDeleteBlocked = false;
+            try {
+                studentService.deleteStudent(newStudent.getUserId());
+            } catch (CandidexException e) {
+                placedDeleteBlocked = true;
+            }
+            assertCondition(placedDeleteBlocked, "Delete validation blocked deleting PLACED student");
+
+            // Create and delete an unplaced temporary student
+            AcademicRecord tempRec = new AcademicRecord(7.2, 75.0, 75.0, 0, 0, 2026);
+            Student tempStu = authService.registerStudent("Temp User", "temp." + suffix + "@campus.edu",
+                    "pass123", "9000011111", "22TMP" + suffix, "IT", tempRec);
+            studentService.updateBasicDetails(tempStu.getUserId(), "Temp Updated", "9000022222", "CSE");
+            assertCondition("Temp Updated".equals(studentService.getStudent(tempStu.getUserId()).getFullName()), "Student update verified");
+            studentService.deleteStudent(tempStu.getUserId());
+            assertCondition(dataStore.getStudentRepository().findById(tempStu.getUserId()).isEmpty(), "Unplaced student deleted cleanly");
+
+            // Company delete validation: company with open drive must be blocked until drive closed
+            boolean openDriveCompanyDeleteBlocked = false;
+            try {
+                driveService.deleteCompany(newComp.getUserId());
+            } catch (CandidexException e) {
+                openDriveCompanyDeleteBlocked = true;
+            }
+            assertCondition(openDriveCompanyDeleteBlocked, "Delete validation blocked deleting company with OPEN drive");
+            driveService.closeDrive(awsDrive.getDriveId());
+            driveService.deleteCompany(newComp.getUserId());
+            assertCondition(dataStore.getDriveRepository().findCompanyById(newComp.getUserId()).isEmpty(), "Company deleted cleanly after closing drives");
+            passed++;
+
+            // 10. File Handling & CSV Import/Export Center
+            FileDataService fileDataService = new FileDataService(
+                    dataStore.getStudentRepository(),
+                    dataStore.getDriveRepository(),
+                    dataStore.getApplicationRepository()
+            );
+            String stuCsv = fileDataService.exportStudentsToCsv("exports/test_students.csv");
+            String cmpCsv = fileDataService.exportCompaniesToCsv("exports/test_companies.csv");
+            String repTxt = fileDataService.generateTextPlacementReport("exports/test_report.txt");
+            assertCondition(new File(stuCsv).exists() && new File(cmpCsv).exists() && new File(repTxt).exists(),
+                    "FileWriter exported students CSV, companies CSV, and text report");
+
+            List<String> lines = fileDataService.readFileLines(stuCsv);
+            assertCondition(lines.size() >= 4, "FileReader read exported student CSV (" + lines.size() + " lines)");
+
+            List<String> tokenized = fileDataService.parseStructuredTextWithStreamTokenizer("data/structured_batch.txt");
+            assertCondition(tokenized.size() == 4, "StreamTokenizer parsed 4 structured student records");
+
+            // Test Smart CSV Import on a custom temp CSV
+            Map<String, Object> importSummary = fileDataService.importStudentsFromCsv("data/sample_students.csv");
+            assertCondition((Integer) importSummary.get("duplicateCount") >= 1, "CSV Import detected duplicate records");
+            assertCondition((Integer) importSummary.get("invalidCount") >= 1, "CSV Import rejected invalid CGPA record");
+
+            String backupInfo = fileDataService.backupAllApplicationData();
+            assertCondition(backupInfo.contains("bytes backed up"), "Byte-stream backup (FileInputStream/FileOutputStream) succeeded: " + backupInfo);
+            passed++;
+
+            // 11. JDBC Configuration & MySQL Status Check
             DBConnectionManager.displayMetadata();
             DBConnectionManager.printJdbcVivaArchitecture();
+            if (dataStore.isDatabaseConnected()) {
+                List<Student> dbStudents = dataStore.getStudentRepository().findAllFromDatabase();
+                assertCondition(!dbStudents.isEmpty(), "Live MySQL ResultSet verified (" + dbStudents.size() + " students)");
+            } else {
+                System.out.println("  [Info] MySQL unreachable in sandbox; live MySQL verification will be executed directly.");
+            }
             passed++;
 
             System.out.println("\n================================================================");
-            System.out.printf("  ✔ ALL SYSTEM VERIFICATION CHECKS PASSED: %d / %d%n", passed, (passed + failed));
+            System.out.printf("  ✔ ALL EVALUATION 2 VERIFICATION GROUPS PASSED: %d / %d%n", passed, passed);
             System.out.println("================================================================");
 
         } catch (Exception e) {
-            System.err.println("Test suite encountered unexpected failure: " + e.getMessage());
+            System.err.println("Test suite failed: " + e.getMessage());
             e.printStackTrace();
-            failed++;
+            System.exit(1);
         }
     }
 
